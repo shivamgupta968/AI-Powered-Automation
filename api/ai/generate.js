@@ -56,9 +56,25 @@ async function callGemini(prompt, tone) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error?.message || "Gemini request failed (" + response.status + ").");
-  const text = data.output_text?.trim()
-    || data.outputs?.map(item => item.text || "").join("\n").trim();
-  if (!text) throw new Error("Gemini returned an empty response.");
+  const stepText = Array.isArray(data.steps)
+    ? data.steps
+        .filter(step => step.type === "model_output")
+        .flatMap(step => Array.isArray(step.content) ? step.content : [])
+        .filter(part => part.type === "text" && typeof part.text === "string")
+        .map(part => part.text)
+        .join("\n")
+        .trim()
+    : "";
+  const outputText = Array.isArray(data.outputs)
+    ? data.outputs.map(item => typeof item.text === "string" ? item.text : "").join("\n").trim()
+    : "";
+  const text = (typeof data.output_text === "string" ? data.output_text.trim() : "")
+    || stepText
+    || outputText;
+  if (!text) {
+    const state = data.status ? " (status: " + data.status + ")" : "";
+    throw new Error("Gemini returned no text output" + state + ". Check the model response and API access.");
+  }
   return text;
 }
 
