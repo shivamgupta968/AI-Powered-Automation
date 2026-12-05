@@ -43,6 +43,9 @@ function App() {
   const [prompt, setPrompt] = useState('Create an engaging post about building a consistent content strategy for small businesses.')
   const [tone, setTone] = useState('Friendly')
   const [generated, setGenerated] = useState('')
+  const [provider, setProvider] = useState('auto')
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [aiStatus, setAiStatus] = useState({ openai: false, gemini: false })
   const [filter, setFilter] = useState('All')
 
   const savePosts = (next) => {
@@ -55,9 +58,22 @@ function App() {
     const next = [{ ...form, id: Date.now(), status: 'Scheduled', color: 'green' }, ...posts]
     savePosts(next); setShowComposer(false); setForm({ ...form, title: '', text: '' }); setNotice('Your post has been added to the content queue.')
   }
-  const generate = () => {
-    const subject = prompt.trim() || 'your next big idea'
-    setGenerated(`${subject.replace(/[.!?]+$/, '')} — ${tone.toLowerCase()} edition\\n\\nGreat content starts with a clear point of view. Share one practical insight, make it easy to act on, and invite your community to add their perspective.\\n\\n✨ Save this for your next planning session.\\n\\n#ContentStrategy #SocialMedia #Growth`)
+  const generate = async () => {
+    if (!prompt.trim()) return setNotice('Describe the content you want to create.')
+    setIsGenerating(true)
+    setGenerated('')
+    try {
+      const response = await fetch('/api/ai/generate', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt, tone, provider })
+      })
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error || 'AI generation failed. Check provider configuration.')
+      setGenerated(data.text || '')
+      setNotice(`Generated with ${data.provider === 'openai' ? 'OpenAI' : 'Google Gemini'}.`)
+    } catch (error) {
+      setNotice(error.message || 'Unable to reach the AI service.')
+    } finally { setIsGenerating(false) }
   }
   const useGenerated = () => {
     setForm({ ...form, title: 'A fresh perspective on content strategy', text: generated, channel: 'Instagram' })
@@ -78,7 +94,7 @@ function App() {
       <header className="topbar"><div className="topbar-left"><button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)}><Menu size={20}/></button><div className="breadcrumb">Workspace <ChevronRight size={14}/> <strong>{active}</strong></div></div><div className="topbar-actions"><div className="search-box"><Search size={16}/><input placeholder="Search anything..." value={query} onChange={e => setQuery(e.target.value)}/><kbd>⌘ K</kbd></div><button className="icon-btn notification"><Bell size={18}/><i/></button><div className="top-avatar">SG</div></div></header>
 
       <div className="content">
-        <div className="welcome-row"><div><div className="eyebrow"><span className="live-dot"/> YOUR CREATIVE HQ</div><h1>{active === 'Overview' ? 'Good evening, Shivam' : active}</h1><p className="subhead">{active === 'Overview' ? 'Here’s what’s happening across your social channels.' : 'Plan, create and organize your social content in one place.'}</p></div><div className="header-buttons"><button className="btn secondary" onClick={() => setShowGenerator(true)}><WandSparkles size={16}/> AI generate</button><button className="btn primary" onClick={() => setShowComposer(true)}><Plus size={17}/> Create post</button></div></div>
+        <div className="welcome-row"><div><div className="eyebrow"><span className="live-dot"/> YOUR CREATIVE HQ</div><h1>{active === 'Overview' ? 'Good evening, Shivam' : active}</h1><p className="subhead">{active === 'Overview' ? 'Here’s what’s happening across your social channels.' : 'Plan, create and organize your social content in one place.'}</p></div><div className="header-buttons"><button className="btn secondary" onClick={async () => { setShowGenerator(true); try { const r = await fetch('/api/ai/status'); const s = await r.json(); setAiStatus(s.providers || { openai: false, gemini: false }) } catch { setAiStatus({ openai: false, gemini: false }) } }}><WandSparkles size={16}/> AI generate</button><button className="btn primary" onClick={() => setShowComposer(true)}><Plus size={17}/> Create post</button></div></div>
 
         <section className="stats-grid">
           <Stat title="Total reach" value="24.8k" change="+12.8%" icon={Activity} note="vs. last 30 days" />
@@ -100,7 +116,7 @@ function App() {
     </main>
 
     {showComposer && <Modal title="Create a post" subtitle="Add content to your publishing queue" close={() => setShowComposer(false)}><div className="form-grid"><label className="full">Post title<input value={form.title} onChange={e => setForm({...form,title:e.target.value})} placeholder="Give your post a clear title"/></label><label>Channel<select value={form.channel} onChange={e => setForm({...form,channel:e.target.value})}>{channels.map(c=><option>{c.name}</option>)}</select></label><label>Format<select value={form.type} onChange={e => setForm({...form,type:e.target.value})}><option>Post</option><option>Carousel</option><option>Reel</option><option>Video</option><option>Text post</option></select></label><label>Date<input type="date" value={form.date} onChange={e => setForm({...form,date:e.target.value})}/></label><label>Time<input type="time" value={form.time} onChange={e => setForm({...form,time:e.target.value})}/></label><label className="full">Caption<textarea rows="5" value={form.text} onChange={e => setForm({...form,text:e.target.value})} placeholder="Write your caption..."/></label></div><div className="modal-actions"><button className="btn secondary" onClick={() => setShowComposer(false)}>Cancel</button><button className="btn primary" onClick={addPost}><CalendarCheck size={16}/> Add to queue</button></div></Modal>}
-    {showGenerator && <Modal title="AI content studio" subtitle="Turn a brief into a ready-to-edit social caption" close={() => setShowGenerator(false)} wide><div className="ai-badge"><Sparkles size={15}/> CREATIVE ASSISTANT</div><label className="field-label">What would you like to create?<textarea rows="4" value={prompt} onChange={e => setPrompt(e.target.value)}/></label><label className="field-label">Writing tone<select value={tone} onChange={e => setTone(e.target.value)}><option>Friendly</option><option>Professional</option><option>Bold</option><option>Educational</option><option>Witty</option></select></label><button className="btn primary generate-btn" onClick={generate}><WandSparkles size={16}/> Generate copy</button>{generated && <div className="generated-box"><div className="generated-head"><strong><Sparkles size={15}/> Your draft</strong><button className="text-link" onClick={() => copy(generated)}><Copy size={14}/> Copy</button></div><p>{generated}</p><button className="btn secondary" onClick={useGenerated}>Use this draft <ArrowUpRight size={15}/></button></div>}<p className="helper-note">Demo mode: sample copy is generated locally. Connect a secure AI provider in your backend to enable live model responses.</p></Modal>}
+    {showGenerator && <Modal title="AI content studio" subtitle="Turn a brief into a ready-to-edit social caption" close={() => setShowGenerator(false)} wide><div className="ai-badge"><Sparkles size={15}/> CREATIVE ASSISTANT</div><label className="field-label">What would you like to create?<textarea rows="4" value={prompt} onChange={e => setPrompt(e.target.value)}/></label><label className="field-label">Writing tone<select value={tone} onChange={e => setTone(e.target.value)}><option>Friendly</option><option>Professional</option><option>Bold</option><option>Educational</option><option>Witty</option></select></label><label className="field-label">AI provider<select value={provider} onChange={e => setProvider(e.target.value)}><option value="auto">Auto (OpenAI, then Gemini fallback)</option><option value="openai" disabled={!aiStatus.openai}>OpenAI {!aiStatus.openai ? '— key not configured' : '— ready'}</option><option value="gemini" disabled={!aiStatus.gemini}>Google Gemini {!aiStatus.gemini ? '— key not configured' : '— ready'}</option></select></label><div className="ai-provider-status"><span className={aiStatus.openai ? 'ready' : ''}>OpenAI {aiStatus.openai ? 'configured' : 'not configured'}</span><span className={aiStatus.gemini ? 'ready' : ''}>Gemini {aiStatus.gemini ? 'configured' : 'not configured'}</span></div><button className="btn primary generate-btn" onClick={generate} disabled={isGenerating || (!aiStatus.openai && !aiStatus.gemini)}>{isGenerating ? 'Generating…' : <><WandSparkles size={16}/> Generate with AI</>}</button>{generated && <div className="generated-box"><div className="generated-head"><strong><Sparkles size={15}/> Your draft</strong><button className="text-link" onClick={() => copy(generated)}><Copy size={14}/> Copy</button></div><p>{generated}</p><button className="btn secondary" onClick={useGenerated}>Use this draft <ArrowUpRight size={15}/></button></div>}<p className="helper-note">Live AI runs on the server. Provider keys are never sent to the browser. Add OPENAI_API_KEY and GEMINI_API_KEY in Vercel Project Settings → Environment Variables.</p></Modal>}
     {notice && <div className="toast"><Check size={16}/>{notice}<button onClick={() => setNotice('')}><X size={15}/></button></div>}
   </div>
 }
