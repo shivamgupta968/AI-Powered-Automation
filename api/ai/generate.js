@@ -45,7 +45,7 @@ async function callOpenAI(prompt, tone) {
 async function callGemini(prompt, tone) {
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error("GEMINI_NOT_CONFIGURED");
-  const model = process.env.GEMINI_MODEL || "gemini-4-hydrogen";
+  const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
   const response = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
     headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
